@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>微信自动回复助手</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 头部 -->
+        <header class="header">
+            <div class="logo">
+                <img src="../icons/icon32.png" alt="Logo">
+                <h1>微信助手</h1>
+            </div>
+            <div class="status-indicator" id="statusIndicator">
+                <span class="status-dot"></span>
+                <span class="status-text">未启用</span>
+            </div>
+        </header>
+
+        <!-- 主控制区 -->
+        <section class="main-controls">
+            <div class="toggle-section">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="enableToggle">
+                    <span class="slider"></span>
+                </label>
+                <div class="toggle-info">
+                    <h3>自动回复</h3>
+                    <p>启用智能自动回复功能</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 统计信息 -->
+        <section class="stats-section">
+            <h3>今日统计</h3>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <span class="stat-number" id="todayMessages">0</span>
+                    <span class="stat-label">收到消息</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number" id="todayReplies">0</span>
+                    <span class="stat-label">自动回复</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number" id="replyRate">0%</span>
+                    <span class="stat-label">回复率</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 快速设置 -->
+        <section class="quick-settings">
+            <h3>快速设置</h3>
+            
+            <!-- 工作时间 -->
+            <div class="setting-item">
+                <label class="setting-label">
+                    <input type="checkbox" id="workHoursEnabled">
+                    仅工作时间回复
+                </label>
+                <div class="time-inputs" id="timeInputs">
+                    <input type="time" id="workStart" value="09:00">
+                    <span>至</span>
+                    <input type="time" id="workEnd" value="18:00">
+                </div>
+            </div>
+
+            <!-- 回复类型 -->
+            <div class="setting-item">
+                <label class="setting-label">回复类型</label>
+                <div class="checkbox-group">
+                    <label>
+                        <input type="checkbox" id="replyIndividual" checked>
+                        个人消息
+                    </label>
+                    <label>
+                        <input type="checkbox" id="replyGroup">
+                        群聊消息
+                    </label>
+                </div>
+            </div>
+
+            <!-- AI回复 -->
+            <div class="setting-item">
+                <label class="setting-label">
+                    <input type="checkbox" id="aiEnabled">
+                    启用AI智能回复
+                </label>
+                <button class="btn-secondary" id="aiConfigBtn">配置AI</button>
+            </div>
+        </section>
+
+        <!-- 操作按钮 -->
+        <section class="actions">
+            <button class="btn-primary" id="settingsBtn">详细设置</button>
+            <button class="btn-secondary" id="historyBtn">消息记录</button>
+            <button class="btn-secondary" id="exportBtn">导出数据</button>
+        </section>
+
+        <!-- AI配置弹窗 -->
+        <div class="modal" id="aiModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>AI配置</h3>
+                    <button class="close-btn" id="closeAiModal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>API密钥</label>
+                        <input type="password" id="apiKey" placeholder="输入OpenAI API密钥">
+                    </div>
+                    <div class="form-group">
+                        <label>API地址</label>
+                        <input type="url" id="apiUrl" value="https://api.openai.com/v1" placeholder="API基础地址">
+                    </div>
+                    <div class="form-group">
+                        <label>模型</label>
+                        <select id="aiModel">
+                            <option value="gpt-3.5-turbo">GPT-3.5 Turbo</option>
+                            <option value="gpt-4">GPT-4</option>
+                            <option value="gpt-4-turbo">GPT-4 Turbo</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>创造性 (0-1)</label>
+                        <input type="range" id="temperature" min="0" max="1" step="0.1" value="0.7">
+                        <span id="temperatureValue">0.7</span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="testAiBtn">测试连接</button>
+                    <button class="btn-primary" id="saveAiBtn">保存配置</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 设置弹窗 -->
+        <div class="modal" id="settingsModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>详细设置</h3>
+                    <button class="close-btn" id="closeSettingsModal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="tabs">
+                        <button class="tab-btn active" data-tab="general">常规</button>
+                        <button class="tab-btn" data-tab="templates">模板</button>
+                        <button class="tab-btn" data-tab="advanced">高级</button>
+                    </div>
+                    
+                    <div class="tab-content active" id="generalTab">
+                        <div class="form-group">
+                            <label>回复延迟 (秒)</label>
+                            <input type="number" id="replyDelay" min="1" max="30" value="3">
+                        </div>
+                        <div class="form-group">
+                            <label>每小时最大回复次数</label>
+                            <input type="number" id="maxReplies" min="1" max="50" value="10">
+                        </div>
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="notificationsEnabled">
+                                启用通知提醒
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="tab-content" id="templatesTab">
+                        <div class="template-section">
+                            <h4>问候语回复</h4>
+                            <textarea id="greetingTemplates" rows="3" placeholder="每行一个模板"></textarea>
+                        </div>
+                        <div class="template-section">
+                            <h4>问题回复</h4>
+                            <textarea id="questionTemplates" rows="3" placeholder="每行一个模板"></textarea>
+                        </div>
+                        <div class="template-section">
+                            <h4>默认回复</h4>
+                            <textarea id="defaultTemplates" rows="3" placeholder="每行一个模板"></textarea>
+                        </div>
+                    </div>
+                    
+                    <div class="tab-content" id="advancedTab">
+                        <div class="form-group">
+                            <label>数据保留天数</label>
+                            <input type="number" id="dataRetention" min="7" max="365" value="30">
+                        </div>
+                        <div class="form-group">
+                            <button class="btn-warning" id="cleanupBtn">清理旧数据</button>
+                            <button class="btn-danger" id="resetBtn">重置所有设置</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="cancelSettingsBtn">取消</button>
+                    <button class="btn-primary" id="saveSettingsBtn">保存设置</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 消息记录弹窗 -->
+        <div class="modal" id="historyModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>消息记录</h3>
+                    <button class="close-btn" id="closeHistoryModal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="history-filters">
+                        <select id="historyFilter">
+                            <option value="all">所有记录</option>
+                            <option value="messages">收到消息</option>
+                            <option value="replies">自动回复</option>
+                        </select>
+                        <input type="date" id="historyDate">
+                    </div>
+                    <div class="history-list" id="historyList">
+                        <!-- 动态加载历史记录 -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="clearHistoryBtn">清空记录</button>
+                    <button class="btn-primary" id="exportHistoryBtn">导出记录</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 加载提示 -->
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <span>处理中...</span>
+        </div>
+
+        <!-- 消息提示 -->
+        <div class="toast" id="toast">
+            <span class="toast-message"></span>
+        </div>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

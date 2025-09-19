@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扩展连接测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .test-result {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        #log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <h1>微信助手扩展连接测试</h1>
+    
+    <div class="test-result" id="extensionStatus">
+        检测中...
+    </div>
+    
+    <button onclick="testConnection()">测试连接</button>
+    <button onclick="testContentScript()">测试Content Script</button>
+    <button onclick="clearLog()">清空日志</button>
+    
+    <h3>测试日志</h3>
+    <div id="log"></div>
+
+    <script>
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.textContent += `[${timestamp}] ${message}\n`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(message);
+        }
+        
+        function clearLog() {
+            document.getElementById('log').textContent = '';
+        }
+        
+        function showStatus(message, isSuccess) {
+            const statusDiv = document.getElementById('extensionStatus');
+            statusDiv.textContent = message;
+            statusDiv.className = `test-result ${isSuccess ? 'success' : 'error'}`;
+        }
+        
+        // 检测扩展是否可用
+        function checkExtension() {
+            if (typeof chrome !== 'undefined' && chrome.runtime) {
+                showStatus('✓ Chrome扩展API可用', true);
+                log('Chrome扩展API检测通过');
+                return true;
+            } else {
+                showStatus('✗ Chrome扩展API不可用', false);
+                log('Chrome扩展API不可用');
+                return false;
+            }
+        }
+        
+        // 测试与后台脚本的连接
+        async function testConnection() {
+            log('开始测试与后台脚本的连接...');
+            
+            if (!checkExtension()) {
+                return;
+            }
+            
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    action: 'test',
+                    message: '测试连接'
+                });
+                
+                if (response && response.success) {
+                    log('✓ 与后台脚本连接成功');
+                    showStatus('✓ 扩展连接正常', true);
+                } else {
+                    log('✗ 后台脚本响应异常');
+                    showStatus('✗ 后台脚本响应异常', false);
+                }
+            } catch (error) {
+                log(`✗ 连接后台脚本失败: ${error.message}`);
+                showStatus('✗ 连接失败', false);
+            }
+        }
+        
+        // 测试Content Script注入
+        async function testContentScript() {
+            log('开始测试Content Script注入...');
+            
+            if (!checkExtension()) {
+                return;
+            }
+            
+            try {
+                // 获取当前标签页
+                const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+                const currentTab = tabs[0];
+                
+                log(`当前页面: ${currentTab.url}`);
+                
+                // 检查是否是微信页面
+                if (!currentTab.url.includes('wx.qq.com') && !currentTab.url.includes('web.wechat.com')) {
+                    log('⚠ 当前不在微信页面，Content Script可能未注入');
+                    showStatus('⚠ 请在微信页面测试', false);
+                    return;
+                }
+                
+                // 尝试与Content Script通信
+                const response = await chrome.tabs.sendMessage(currentTab.id, {
+                    action: 'getStatus'
+                });
+                
+                if (response) {
+                    log('✓ Content Script通信成功');
+                    log(`状态: ${JSON.stringify(response, null, 2)}`);
+                    showStatus('✓ Content Script工作正常', true);
+                } else {
+                    log('✗ Content Script无响应');
+                    showStatus('✗ Content Script未注入或无响应', false);
+                }
+                
+            } catch (error) {
+                log(`✗ Content Script测试失败: ${error.message}`);
+                showStatus('✗ Content Script连接失败', false);
+                
+                // 提供解决建议
+                if (error.message.includes('Could not establish connection')) {
+                    log('建议解决方案:');
+                    log('1. 确保在微信网页版页面 (wx.qq.com)');
+                    log('2. 刷新微信页面');
+                    log('3. 重新加载扩展');
+                    log('4. 检查manifest.json中的content_scripts配置');
+                }
+            }
+        }
+        
+        // 页面加载时自动检测
+        window.addEventListener('load', () => {
+            log('页面加载完成，开始检测扩展...');
+            checkExtension();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "网页版微信自动回复助手",
+  "version": "1.0.0",
+  "description": "智能微信自动回复系统，支持策略配置和AI回复",
+  
+  "permissions": [
+    "storage",
+    "activeTab",
+    "notifications",
+    "background"
+  ],
+  
+  "host_permissions": [
+    "https://wx.qq.com/*",
+    "https://web.wechat.com/*"
+  ],
+  
+  "background": {
+    "service_worker": "background.js"
+  },
+  
+  "content_scripts": [
+    {
+      "matches": [
+        "https://wx.qq.com/*",
+        "https://web.wechat.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "微信自动回复助手"
+  },
+  
+  "web_accessible_resources": [
+    {
+      "resources": ["*"],
+      "matches": ["https://wx.qq.com/*", "https://web.wechat.com/*"]
+    }
+  ]
+}

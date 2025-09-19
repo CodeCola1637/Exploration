@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>回复次数限制测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: #f9f9f9;
+        }
+        .result {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 3px;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .warning {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        #log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 10px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .config-display {
+            background: #e9ecef;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔄 回复次数限制测试</h1>
+    
+    <div class="test-section">
+        <h3>当前配置</h3>
+        <div id="currentConfig" class="config-display">
+            检测中...
+        </div>
+        <button onclick="loadConfig()">刷新配置</button>
+    </div>
+
+    <div class="test-section">
+        <h3>测试1: 相同消息回复限制</h3>
+        <p>测试同一条消息是否只回复最多2次</p>
+        <button onclick="testSameMessage()">开始测试</button>
+        <div id="test1Result" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>测试2: 不同消息独立计数</h3>
+        <p>测试不同消息是否独立计算回复次数</p>
+        <button onclick="testDifferentMessages()">开始测试</button>
+        <div id="test2Result" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>测试3: 基本间隔检查</h3>
+        <p>测试5秒基本间隔是否正常工作</p>
+        <button onclick="testBasicInterval()">开始测试</button>
+        <div id="test3Result" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>测试4: 并发控制</h3>
+        <p>测试是否能防止并发回复</p>
+        <button onclick="testConcurrency()">开始测试</button>
+        <div id="test4Result" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>手动控制</h3>
+        <button onclick="clearReplyCount()">清空回复计数</button>
+        <button onclick="setMaxReplies(1)">设置最多1次回复</button>
+        <button onclick="setMaxReplies(2)">设置最多2次回复</button>
+        <button onclick="setMaxReplies(3)">设置最多3次回复</button>
+    </div>
+
+    <h3>测试日志</h3>
+    <button onclick="clearLog()">清空日志</button>
+    <div id="log"></div>
+
+    <script>
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = `[${timestamp}] ${type.toUpperCase()}: ${message}\n`;
+            logDiv.textContent += logEntry;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(logEntry);
+        }
+        
+        function clearLog() {
+            document.getElementById('log').textContent = '';
+        }
+        
+        function showResult(elementId, message, type) {
+            const element = document.getElementById(elementId);
+            element.textContent = message;
+            element.className = `result ${type}`;
+        }
+
+        function loadConfig() {
+            log('加载当前配置...');
+            
+            if (typeof wechatAssistant !== 'undefined') {
+                const config = {
+                    enabled: wechatAssistant.isEnabled,
+                    maxRepliesPerMessage: wechatAssistant.maxRepliesPerMessage,
+                    replyInterval: wechatAssistant.replyInterval,
+                    currentReplyCount: wechatAssistant.messageReplyCount.size,
+                    isReplying: wechatAssistant.isReplying
+                };
+                
+                document.getElementById('currentConfig').innerHTML = `
+                    启用状态: ${config.enabled}<br>
+                    最大回复次数: ${config.maxRepliesPerMessage}<br>
+                    基本间隔: ${config.replyInterval}ms (${config.replyInterval/1000}秒)<br>
+                    已记录消息数: ${config.currentReplyCount}<br>
+                    正在回复: ${config.isReplying}
+                `;
+                
+                log(`配置加载完成: ${JSON.stringify(config, null, 2)}`);
+            } else {
+                document.getElementById('currentConfig').textContent = '❌ 助手实例未找到';
+                log('助手实例未找到', 'error');
+            }
+        }
+
+        function testSameMessage() {
+            log('开始测试相同消息回复限制...');
+            
+            if (typeof wechatAssistant === 'undefined') {
+                showResult('test1Result', '❌ 助手实例未找到', 'error');
+                return;
+            }
+            
+            // 模拟相同消息
+            const testMessage = {
+                id: 'test_same_msg',
+                content: '测试相同消息',
+                timestamp: new Date().toISOString()
+            };
+            
+            const messageKey = `${testMessage.content}_${testMessage.timestamp}`;
+            
+            // 清空之前的计数
+            wechatAssistant.messageReplyCount.delete(messageKey);
+            
+            let testResults = [];
+            
+            // 测试3次回复尝试
+            for (let i = 1; i <= 3; i++) {
+                const shouldReply = wechatAssistant.shouldAutoReply(testMessage);
+                testResults.push(`第${i}次: ${shouldReply ? '允许回复' : '拒绝回复'}`);
+                
+                if (shouldReply) {
+                    // 模拟回复成功，增加计数
+                    const currentCount = wechatAssistant.messageReplyCount.get(messageKey) || 0;
+                    wechatAssistant.messageReplyCount.set(messageKey, currentCount + 1);
+                }
+                
+                log(`第${i}次回复尝试: ${shouldReply ? '允许' : '拒绝'}`);
+            }
+            
+            const finalCount = wechatAssistant.messageReplyCount.get(messageKey) || 0;
+            
+            if (finalCount <= wechatAssistant.maxRepliesPerMessage) {
+                showResult('test1Result', `✅ 测试通过\n${testResults.join('\n')}\n最终回复次数: ${finalCount}`, 'success');
+                log('相同消息回复限制测试通过');
+            } else {
+                showResult('test1Result', `❌ 测试失败\n${testResults.join('\n')}\n最终回复次数: ${finalCount}`, 'error');
+                log('相同消息回复限制测试失败', 'error');
+            }
+        }
+
+        function testDifferentMessages() {
+            log('开始测试不同消息独立计数...');
+            
+            if (typeof wechatAssistant === 'undefined') {
+                showResult('test2Result', '❌ 助手实例未找到', 'error');
+                return;
+            }
+            
+            const messages = [
+                { content: '消息A', timestamp: new Date().toISOString() },
+                { content: '消息B', timestamp: new Date().toISOString() },
+                { content: '消息C', timestamp: new Date().toISOString() }
+            ];
+            
+            let results = [];
+            
+            messages.forEach((msg, index) => {
+                const messageKey = `${msg.content}_${msg.timestamp}`;
+                wechatAssistant.messageReplyCount.delete(messageKey); // 清空计数
+                
+                // 每条消息尝试回复2次
+                for (let i = 1; i <= 2; i++) {
+                    const shouldReply = wechatAssistant.shouldAutoReply(msg);
+                    if (shouldReply) {
+                        const currentCount = wechatAssistant.messageReplyCount.get(messageKey) || 0;
+                        wechatAssistant.messageReplyCount.set(messageKey, currentCount + 1);
+                    }
+                }
+                
+                const finalCount = wechatAssistant.messageReplyCount.get(messageKey) || 0;
+                results.push(`${msg.content}: ${finalCount}次回复`);
+                log(`${msg.content} 最终回复次数: ${finalCount}`);
+            });
+            
+            showResult('test2Result', `✅ 不同消息独立计数测试完成\n${results.join('\n')}`, 'success');
+            log('不同消息独立计数测试完成');
+        }
+
+        function testBasicInterval() {
+            log('开始测试基本间隔...');
+            
+            if (typeof wechatAssistant === 'undefined') {
+                showResult('test3Result', '❌ 助手实例未找到', 'error');
+                return;
+            }
+            
+            const interval = wechatAssistant.replyInterval;
+            
+            // 重置最后回复时间
+            wechatAssistant.lastReplyTime = Date.now();
+            
+            const testMessage = {
+                content: '间隔测试消息',
+                timestamp: new Date().toISOString()
+            };
+            
+            // 立即测试（应该被拒绝）
+            const immediateTest = wechatAssistant.shouldAutoReply(testMessage);
+            
+            // 模拟时间过去
+            wechatAssistant.lastReplyTime = Date.now() - interval - 1000; // 超过间隔时间
+            
+            const delayedTest = wechatAssistant.shouldAutoReply(testMessage);
+            
+            if (!immediateTest && delayedTest) {
+                showResult('test3Result', `✅ 基本间隔测试通过\n间隔设置: ${interval}ms\n立即测试: ${immediateTest ? '允许' : '拒绝'}\n延迟测试: ${delayedTest ? '允许' : '拒绝'}`, 'success');
+                log('基本间隔测试通过');
+            } else {
+                showResult('test3Result', `❌ 基本间隔测试失败\n立即测试: ${immediateTest}\n延迟测试: ${delayedTest}`, 'error');
+                log('基本间隔测试失败', 'error');
+            }
+        }
+
+        function testConcurrency() {
+            log('开始测试并发控制...');
+            
+            if (typeof wechatAssistant === 'undefined') {
+                showResult('test4Result', '❌ 助手实例未找到', 'error');
+                return;
+            }
+            
+            // 模拟正在回复状态
+            wechatAssistant.isReplying = true;
+            
+            const testMessage = {
+                content: '并发测试消息',
+                timestamp: new Date().toISOString()
+            };
+            
+            // 重置时间和计数，确保其他条件都满足
+            wechatAssistant.lastReplyTime = 0;
+            const messageKey = `${testMessage.content}_${testMessage.timestamp}`;
+            wechatAssistant.messageReplyCount.delete(messageKey);
+            
+            const concurrentTest = wechatAssistant.shouldAutoReply(testMessage);
+            
+            // 重置回复状态
+            wechatAssistant.isReplying = false;
+            
+            const normalTest = wechatAssistant.shouldAutoReply(testMessage);
+            
+            if (!concurrentTest && normalTest) {
+                showResult('test4Result', `✅ 并发控制测试通过\n并发状态下: ${concurrentTest ? '允许' : '拒绝'}\n正常状态下: ${normalTest ? '允许' : '拒绝'}`, 'success');
+                log('并发控制测试通过');
+            } else {
+                showResult('test4Result', `❌ 并发控制测试失败\n并发状态: ${concurrentTest}\n正常状态: ${normalTest}`, 'error');
+                log('并发控制测试失败', 'error');
+            }
+        }
+
+        function clearReplyCount() {
+            if (typeof wechatAssistant !== 'undefined') {
+                wechatAssistant.messageReplyCount.clear();
+                log('回复计数已清空');
+                loadConfig();
+            } else {
+                log('助手实例未找到', 'error');
+            }
+        }
+
+        function setMaxReplies(count) {
+            if (typeof wechatAssistant !== 'undefined') {
+                wechatAssistant.maxRepliesPerMessage = count;
+                log(`最大回复次数已设置为: ${count}`);
+                loadConfig();
+            } else {
+                log('助手实例未找到', 'error');
+            }
+        }
+
+        // 页面加载时自动加载配置
+        window.addEventListener('load', () => {
+            log('回复次数限制测试工具已加载');
+            setTimeout(loadConfig, 1000);
+        });
+    </script>
+</body>
+</html>
